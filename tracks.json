@@ -132,9 +132,14 @@
     {
         "file":  "Frank Sinatra - Days of Wine And Roses (Karaoke Version)_720p.mp3",
         "size":  5845305,
-        "added":  1795991761,
-        "video":  "Frank Sinatra - Days of Wine And Roses (Karaoke Version)_720p.mp4",
-        "vsize":  9011609
+        "added":  1795991761
+    },
+    {
+        "file":  "Frank Sinatra - Don t Wait Too Long (Karaoke Version)_720p.mp3",
+        "size":  7567297,
+        "added":  1795992215,
+        "video":  "Frank Sinatra - Don t Wait Too Long (Karaoke Version)_720p.mp4",
+        "vsize":  10471819
     },
     {
         "file":  "Frank Sinatra - For Once in My Life (Karaoke)_320k.mp3",
@@ -164,7 +169,7 @@
     {
         "file":  "Frank Sinatra - I Can t Stop Loving You (Karaoke Version)_720p.mp3",
         "size":  7405338,
-        "added":  1795992021,
+        "added":  1795992030,
         "video":  "Frank Sinatra - I Can t Stop Loving You (Karaoke Version)_720p.mp4",
         "vsize":  8581217
     },
@@ -236,9 +241,7 @@
     {
         "file":  "Frank Sinatra - Just The Way You Are (Karaoke Version)_1080p.mp3",
         "size":  8405305,
-        "added":  1795991132,
-        "video":  "Frank Sinatra - Just The Way You Are (Karaoke Version)_1080p.mp4",
-        "vsize":  15382752
+        "added":  1795991132
     },
     {
         "file":  "Frank Sinatra - Love s Been Good To Me (Karaoke Version)_320k.mp3",
@@ -268,7 +271,7 @@
     {
         "file":  "Frank Sinatra - More (Theme from Mondo Cane) (Karaoke Version)_720p.mp3",
         "size":  7525501,
-        "added":  1795992024,
+        "added":  1795992030,
         "video":  "Frank Sinatra - More (Theme from Mondo Cane) (Karaoke Version)_720p.mp4",
         "vsize":  9383250
     },
