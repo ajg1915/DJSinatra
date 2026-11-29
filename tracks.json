@@ -222,7 +222,9 @@
     {
         "file":  "Frank Sinatra - Just The Way You Are (Karaoke Version)_1080p.mp3",
         "size":  8405305,
-        "added":  1795991127
+        "added":  1795991132,
+        "video":  "Frank Sinatra - Just The Way You Are (Karaoke Version)_1080p.mp4",
+        "vsize":  15382752
     },
     {
         "file":  "Frank Sinatra - Love s Been Good To Me (Karaoke Version)_320k.mp3",
@@ -287,7 +289,9 @@
     {
         "file":  "Frank Sinatra - one for my baby.mp3",
         "size":  7053207,
-        "added":  1794959691
+        "added":  1794959691,
+        "video":  "Frank Sinatra - one for my baby.mp4",
+        "vsize":  3769860
     },
     {
         "file":  "Frank Sinatra - Only The Lonely (Karaoke Version)_320k.mp3",
