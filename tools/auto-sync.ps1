@@ -1,4 +1,4 @@
-# DJSinatra - Auto Sync
+﻿# DJSinatra - Auto Sync
 # Runs quietly in the background (started at Windows sign-in by the "DJSinatra Auto Sync" task).
 # Watches your instrumentals folder; ~1 minute after you add, delete or rename songs it runs
 # Sync Songs automatically and shows a pop-up when the upload is done.
@@ -41,17 +41,18 @@ function Run-Sync {
   try { Add-Content -LiteralPath $log -Value $out -Encoding UTF8 -ErrorAction Stop } catch {}
   $added   = ([regex]::Matches($out, '\+ added')).Count
   $removed = ([regex]::Matches($out, '- removed')).Count
+  $videos  = ([regex]::Matches($out, '\+ video')).Count
   if (-not $ok) {
     Notify 'DJSinatra: upload failed' 'Check your internet. It will try again on the next change (log: %LOCALAPPDATA%\DJSinatra).'
-  } elseif ($added -or $removed) {
-    $parts = @(); if ($added) { $parts += "$added added" }; if ($removed) { $parts += "$removed removed" }
+  } elseif ($added -or $removed -or $videos) {
+    $parts = @(); if ($added) { $parts += "$added added" }; if ($videos) { $parts += "$videos video$(if ($videos -gt 1) { 's' })" }; if ($removed) { $parts += "$removed removed" }
     Notify 'DJSinatra songs uploaded' ("$($parts -join ', '). Your TV, phone and PC update in about a minute.")
   }
-  Log "sync finished ok=$ok added=$added removed=$removed"
+  Log "sync finished ok=$ok added=$added videos=$videos removed=$removed"
   $script:lastSnap = Get-Snapshot
 }
 
-$audio = '\.(mp3|wav|m4a|mp4|flac|aac|ogg|wma)$'
+$audio = '\.(mp3|wav|m4a|mp4|flac|aac|ogg|wma|mov|m4v|mkv|webm)$'
 $lastSnap = ''; $lastCheck = Get-Date
 $watcher = New-Object IO.FileSystemWatcher $source
 $watcher.IncludeSubdirectories = $false

@@ -26,7 +26,11 @@ if ($git) {
 }
 $items = @($files | ForEach-Object {
   $when = if ($added.ContainsKey($_.Name)) { $added[$_.Name] } else { [DateTimeOffset]::new($_.LastWriteTimeUtc).ToUnixTimeSeconds() }
-  [ordered]@{ file = $_.Name; size = $_.Length; added = $when }
+  $item = [ordered]@{ file = $_.Name; size = $_.Length; added = $when }
+  # a video of the same song (tracks/<song>.mp4) is shown by the app while it plays
+  $vid = Get-Item -LiteralPath (Join-Path $dir ($_.BaseName + '.mp4')) -ErrorAction SilentlyContinue
+  if ($vid) { $item.video = $vid.Name; $item.vsize = $vid.Length }
+  $item
 })
 $json  = if ($items.Count) { ConvertTo-Json -InputObject $items -Depth 3 } else { '[]' }
 [IO.File]::WriteAllText((Join-Path $root 'tracks.json'), $json, (New-Object Text.UTF8Encoding $false))

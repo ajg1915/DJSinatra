@@ -5,6 +5,7 @@ It's a website you can also **install as an app** (no app store needed), hosted 
 
 ## What it does
 - 🎵 Library of instrumentals — **MP3 only** (anything else is rejected), newest songs first
+- 🎬 Videos — put an MP4 (or MOV / MKV / WEBM) in your songs folder and the app shows the video while it plays ("🎬 Hide video" keeps just the sound)
 - 🏷 Categories — make your own (Christmas, Ballads…) and tag songs; saved on each device
 - ▶ Built-in player with ⏮ ⏯ ⏭ and **■ Stop** (closes the player)
   - TV remote: **Back** stops and closes the player; play/pause, next, previous and stop keys work too
@@ -34,6 +35,7 @@ Inside the app, **☁ Publish to GitHub** takes you straight to that upload page
 **On this PC (easiest):** put songs in the `instrumenatls` folder (or delete them), then double-click
 **`Sync Songs.bat`** in that folder. It:
 - converts WAV / M4A / MP4 / FLAC / AAC / OGG / WMA to 320k MP3 (needs FFmpeg: `winget install Gyan.FFmpeg`)
+- videos are also uploaded as a video (shrunk to 720p only if needed to fit GitHub's 100 MB limit)
 - adds new songs, asks before removing songs you deleted
 - pulls in anything you uploaded on the GitHub website (copied into your folder)
 - uploads to GitHub — website and TV app update in about a minute

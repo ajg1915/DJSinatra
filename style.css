@@ -135,6 +135,15 @@ h2 { font-size: 1.1em; color: var(--muted); font-weight: 600; margin: 20px 0 8px
   background: #120f1a; border-top: 1px solid var(--line); box-shadow: 0 -8px 24px #0008;
 }
 .player[hidden] { display: none; }
+/* video songs: the picture fills the screen above the player bar */
+.stage {
+  position: fixed; inset: 0; z-index: 4; background: #000;
+  padding-bottom: var(--player-h, 96px); box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+}
+.stage[hidden] { display: none; }
+.stage video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.row .meta .vid { color: var(--gold); font-weight: 700; }
 .player .now { flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .player .now span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player .progress { flex: 2 1 300px; min-width: 0; display: flex; align-items: center; gap: 10px;

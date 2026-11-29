@@ -2,8 +2,10 @@
 # Keeps your instrumentals folder, the app and GitHub in step:
 #   1. Pulls anything you uploaded on the GitHub website and copies it into your folder
 #   2. Converts WAV / M4A / MP4 / FLAC / AAC / OGG / WMA to 320k MP3 (originals are kept)
-#   3. Adds new MP3s to the app, removes ones you deleted from the folder
-#   4. Rebuilds the song list and uploads to GitHub (site + TV app update in ~1 minute)
+#   3. Videos (MP4 / MOV / M4V / MKV / WEBM) are ALSO uploaded as a video the app can show:
+#      made web-friendly (H.264 + AAC) and shrunk to 720p only when needed to fit GitHub's limit
+#   4. Adds new MP3s to the app, removes ones you deleted from the folder
+#   5. Rebuilds the song list and uploads to GitHub (site + TV app update in ~1 minute)
 param(
   [string]$Source,          # folder with your songs (default: the folder that contains DJSinatra)
   [switch]$Yes,             # don't ask before removing songs
@@ -14,7 +16,8 @@ $app    = Split-Path $PSScriptRoot -Parent
 if (-not $Source) { $Source = Split-Path $app -Parent }
 $tracks = Join-Path $app 'tracks'
 $stateFile = Join-Path $PSScriptRoot 'last-sync.txt'   # songs present after the previous sync
-$convertExt = '.wav', '.m4a', '.mp4', '.flac', '.aac', '.ogg', '.wma'
+$videoExt   = '.mp4', '.mov', '.m4v', '.mkv', '.webm'
+$convertExt = @('.wav', '.m4a', '.flac', '.aac', '.ogg', '.wma') + $videoExt
 $maxBytes = 95MB   # GitHub refuses files over 100 MB
 
 function Say($msg, $color = 'Gray') { Write-Host $msg -ForegroundColor $color }
@@ -53,6 +56,9 @@ $lastSync = if (Test-Path $stateFile) { @(Get-Content -LiteralPath $stateFile -E
 foreach ($f in Get-ChildItem -LiteralPath $tracks -File) {
   $inFolder = Test-Path -LiteralPath (Join-Path $Source $f.Name)
   $isNew    = $lastSync -ne $null -and $lastSync -notcontains $f.Name
+  if ($f.Extension -eq '.mp4' -and $lastSync -contains $f.Name) {
+    continue   # a video this script made and uploaded earlier
+  }
   if ($f.Extension -ne '.mp3') {
     # non-MP3 uploaded on the website: move it to your folder so it gets converted below
     if (-not $inFolder) { Copy-Item -LiteralPath $f.FullName (Join-Path $Source $f.Name) }
@@ -86,7 +92,60 @@ if ($toConvert) {
   }
 }
 
-# ---------- 3. mirror MP3s into the app ----------
+# ---------- 3. videos: upload a web-friendly copy the app can show ----------
+# tracks/<song>.mp4 sits next to tracks/<song>.mp3; the app plays the video when there is one.
+$vidAdded = @(); $vidSkipped = @(); $vidNames = @()
+$videos = @(Get-ChildItem -LiteralPath $Source -File | Where-Object { $videoExt -contains $_.Extension.ToLower() })
+if ($videos.Count) {
+  if (-not $ffmpeg) { $ffmpeg = Find-Tool 'ffmpeg' "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" }
+  $ffprobe = if ($ffmpeg) { Join-Path (Split-Path $ffmpeg) 'ffprobe.exe' }
+  if (-not $ffmpeg -or -not (Test-Path -LiteralPath $ffprobe)) {
+    Say "Videos are uploaded as sound only: FFmpeg isn't installed. Install it with:  winget install Gyan.FFmpeg" Red
+  } else {
+    foreach ($f in $videos) {
+      $name = $f.BaseName + '.mp4'
+      $out  = Join-Path $tracks $name
+      if (-not (Test-Path -LiteralPath (Join-Path $Source ($f.BaseName + '.mp3')))) { continue }   # no sound version = not a song
+      $info = & $ffprobe -v error -show_entries 'stream=codec_type,codec_name,height:stream_disposition=attached_pic:format=duration' -of json $f.FullName | Out-String | ConvertFrom-Json
+      $v = $info.streams | Where-Object { $_.codec_type -eq 'video' -and -not $_.disposition.attached_pic } | Select-Object -First 1
+      $a = $info.streams | Where-Object { $_.codec_type -eq 'audio' } | Select-Object -First 1
+      if (-not $v) { continue }   # only cover art, no real video
+      $vidNames += $name
+      if ((Test-Path -LiteralPath $out) -and (Get-Item -LiteralPath $out).LastWriteTime -ge $f.LastWriteTime) { continue }   # done before
+      Say "Preparing video: $($f.Name)" Cyan
+      $tmp = Join-Path $env:TEMP ("djs-video-" + [guid]::NewGuid() + '.mp4')
+      $fits = $f.Length -le $maxBytes -and $v.codec_name -eq 'h264' -and (-not $a -or $a.codec_name -eq 'aac') -and [int]$v.height -le 1080
+      if ($fits -and $videoExt[0..2] -contains $f.Extension.ToLower()) {
+        # already plays everywhere: just move the index to the front so it starts streaming at once
+        & $ffmpeg -hide_banner -loglevel error -y -i $f.FullName -map 0:v:0 -map '0:a:0?' -c copy -movflags +faststart $tmp
+      } else {
+        & $ffmpeg -hide_banner -loglevel error -y -i $f.FullName -map 0:v:0 -map '0:a:0?' -vf "scale=-2:'min(720,ih)'" `
+          -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart $tmp
+      }
+      if ((Test-Path -LiteralPath $tmp) -and (Get-Item -LiteralPath $tmp).Length -gt $maxBytes -and [double]$info.format.duration -gt 0) {
+        # still too big for GitHub: aim for ~90 MB
+        $kbps = [math]::Floor(90MB * 8 / 1000 / [double]$info.format.duration) - 160
+        if ($kbps -ge 300) {
+          & $ffmpeg -hide_banner -loglevel error -y -i $f.FullName -map 0:v:0 -map '0:a:0?' -vf "scale=-2:'min(720,ih)'" `
+            -c:v libx264 -preset veryfast -b:v "${kbps}k" -maxrate "${kbps}k" -bufsize "$($kbps*2)k" -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart $tmp
+        }
+      }
+      if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tmp)) {
+        $vidSkipped += "$($f.Name) (couldn't prepare the video - the sound is still uploaded)"
+      } elseif ((Get-Item -LiteralPath $tmp).Length -gt $maxBytes) {
+        $vidSkipped += "$($f.Name) (video too long for GitHub even at 720p - the sound is still uploaded)"
+      } else {
+        Move-Item -LiteralPath $tmp $out -Force
+        $vidAdded += $name
+        continue
+      }
+      $vidNames = @($vidNames | Where-Object { $_ -ne $name })
+      if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
+    }
+  }
+}
+
+# ---------- 4. mirror MP3s into the app ----------
 $srcMp3 = @(Get-ChildItem -LiteralPath $Source -File -Filter *.mp3)
 if ($srcMp3.Count -eq 0) { Say "No MP3s found in $Source - nothing synced (safety stop)." Red; exit 1 }
 
@@ -100,6 +159,12 @@ foreach ($f in $srcMp3) {
 }
 $srcNames = $srcMp3 | ForEach-Object Name
 $gone = @(Get-ChildItem -LiteralPath $tracks -File -Filter *.mp3 | Where-Object { $srcNames -notcontains $_.Name })
+# videos whose original was deleted (or couldn't be prepared) - only when FFmpeg could check
+if ($ffprobe -and (Test-Path -LiteralPath $ffprobe)) {
+  $gone += @(Get-ChildItem -LiteralPath $tracks -File -Filter *.mp4 | Where-Object { $vidNames -notcontains $_.Name })
+} elseif (-not $videos.Count) {
+  $gone += @(Get-ChildItem -LiteralPath $tracks -File -Filter *.mp4)
+}
 if ($gone.Count) {
   Say "`nThese songs are no longer in your folder and will be REMOVED from the app:" Yellow
   $gone | ForEach-Object { Say "  - $($_.Name)" Yellow }
@@ -111,12 +176,14 @@ foreach ($n in $added)   { Say "  + added    $n" Green }
 foreach ($n in $updated) { Say "  ~ updated  $n" Cyan }
 foreach ($n in $gone)    { Say "  - removed  $($n.Name)" Yellow }
 foreach ($n in $skipped) { Say "  ! skipped  $n" Red }
+foreach ($n in $vidAdded)   { Say "  + video    $n" Green }
+foreach ($n in $vidSkipped) { Say "  ! no video $n" Red }
 
-# ---------- 4. rebuild song list + upload ----------
+# ---------- 5. rebuild song list + upload ----------
 & (Join-Path $PSScriptRoot 'update-tracks.ps1') -BaseUrl 'https://ajg1915.github.io/DJSinatra' | Out-Null
-$names = @(Get-ChildItem -LiteralPath $tracks -File -Filter *.mp3 | Sort-Object Name | ForEach-Object Name)
+$names = @(Get-ChildItem -LiteralPath $tracks -File | Where-Object { $_.Extension -in '.mp3', '.mp4' } | Sort-Object Name | ForEach-Object Name)
 [IO.File]::WriteAllLines($stateFile, [string[]]$names, (New-Object Text.UTF8Encoding $false))
-$count = $names.Count
+$count = @($names | Where-Object { $_ -like '*.mp3' }).Count
 if ($NoPush) { Say "`nSynced locally (not uploaded). $count songs." Green; exit 0 }
 if (-not $git) { Say "Git isn't installed - can't upload." Red; exit 1 }
 

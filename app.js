@@ -13,7 +13,7 @@ const els = {
   fileInput: $('#fileInput'), drop: $('#dropZone'), publish: $('#publishLink'),
   install: $('#installBtn'), cats: $('#cats'), playPause: $('#playPauseBtn'),
   catDialog: $('#catDialog'), catName: $('#catName'), tagDialog: $('#tagDialog'), tagList: $('#tagList'),
-  tagNew: $('#tagNew'),
+  tagNew: $('#tagNew'), stage: $('#stage'), videoBtn: $('#videoBtn'),
 };
 
 /* ---------- device detection ---------- */
@@ -116,12 +116,14 @@ function playTrack(i) {
   if (!t) return;
   current = i;
   if (els.audio.dataset.url && els.audio.dataset.url.startsWith('blob:')) URL.revokeObjectURL(els.audio.dataset.url);
-  const src = t.local ? URL.createObjectURL(t.blob) : t.url;
+  const src = t.local ? URL.createObjectURL(t.blob) : (t.videoUrl || t.url);
   els.audio.dataset.url = src;
   els.audio.src = src;
   els.audio.play().catch(() => {});
   els.nowTitle.textContent = t.title;
   els.player.hidden = false;
+  els.videoBtn.hidden = !t.videoUrl;
+  showVideo(!!t.videoUrl);
   markPlaying();
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -130,6 +132,19 @@ function playTrack(i) {
     });
   }
 }
+/* Songs with a video: the picture fills the screen above the player bar ("🎬 Hide video" keeps
+ * the sound playing and shows the song list again). */
+function showVideo(on) {
+  const wasOn = !els.stage.hidden;
+  els.stage.hidden = !on;
+  els.videoBtn.textContent = on ? '🎬 Hide video' : '🎬 Show video';
+  els.videoBtn.setAttribute('aria-pressed', String(on));
+  // the song list is behind the video now: put the remote on the player buttons
+  if (on && !wasOn && !els.player.contains(document.activeElement)) els.playPause.focus();
+}
+els.videoBtn.onclick = () => showVideo(els.stage.hidden);
+els.audio.addEventListener('click', togglePlay);
+new ResizeObserver(() => document.documentElement.style.setProperty('--player-h', els.player.offsetHeight + 'px')).observe(els.player);
 /* Stop playback completely and hide the player bar. */
 function stopPlayer() {
   if (els.player.hidden) return false;
@@ -140,6 +155,7 @@ function stopPlayer() {
   delete els.audio.dataset.url;
   els.audio.load();
   els.player.hidden = true;
+  showVideo(false);
   const playingRow = els.list.querySelector('.row.playing');
   current = -1;
   markPlaying();
@@ -233,6 +249,13 @@ function render() {
     const tc = catsOf(t);
     $('.meta', li).textContent = [t.local ? '📱 Only on this device' : 'MP3', fmtSize(t.size), fmtDate(t.added),
       tc.length ? '🏷 ' + tc.join(', ') : ''].filter(Boolean).join(' · ');
+    if (t.videoUrl) {
+      const v = document.createElement('span');
+      v.className = 'vid';
+      v.textContent = '🎬 Video · ';
+      $('.meta', li).prepend(v);
+      li.classList.add('has-video');
+    }
     if (t.local) li.classList.add('local');
     $('.tagBtn', li).onclick = () => openTagDialog(t);
     $('.play', li).onclick = () => playTrack(i);
@@ -405,7 +428,8 @@ async function loadPublished() {
   }
   return items
     .filter(x => /\.mp3$/i.test(x.file))
-    .map(x => ({ id: 'p:' + x.file, file: x.file, title: prettify(x.file), size: x.size, url: absUrl(x.file),
+    .map(x => ({ id: 'p:' + x.file + (x.video ? ':v' : ''), file: x.file, title: prettify(x.file), size: x.size, url: absUrl(x.file),
+                 videoUrl: x.video ? absUrl(x.video) : '',   // songs with a video play the video (it has the same sound)
                  added: x.added ? x.added * 1000 : 0, local: false }));   // tracks.json "added" is in seconds
 }
 
@@ -532,6 +556,7 @@ addEventListener('keydown', e => {
       if (next) next.focus();
       e.preventDefault();
     } else if (k === 'ArrowUp') {
+      if (!els.stage.hidden) { e.preventDefault(); return; }   // video on screen: the list is behind it
       const r = els.list.querySelector('.row.playing') || rows().at(-1);
       if (r) { $('.play', r).focus(); r.scrollIntoView({ block: 'nearest' }); }
       e.preventDefault();

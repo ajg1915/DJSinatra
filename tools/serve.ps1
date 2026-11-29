@@ -5,7 +5,7 @@ param([int]$Port = 8080)
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $types = @{ '.html'='text/html; charset=utf-8'; '.css'='text/css'; '.js'='text/javascript'; '.json'='application/json';
             '.webmanifest'='application/manifest+json'; '.svg'='image/svg+xml'; '.png'='image/png';
-            '.mp3'='audio/mpeg'; '.m3u'='audio/x-mpegurl' }
+            '.mp3'='audio/mpeg'; '.mp4'='video/mp4'; '.m3u'='audio/x-mpegurl' }
 $listener = New-Object Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()

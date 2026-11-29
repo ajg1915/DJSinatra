@@ -48,13 +48,20 @@ jobs:
           git -c core.quotepath=off log --diff-filter=A --format='@%ct' --name-only -- tracks \
             | awk '/^@/ { t = substr($0, 2); next } NF { f = $0; sub(/^tracks\//, "", f); if (!(f in seen)) { seen[f] = 1; print f "\t" t } }' \
             > "$ADDED"
-          # tracks.json -> [{ "file": "...", "size": 123, "added": <unix seconds> }]
+          # videos: tracks/<song>.mp4 next to tracks/<song>.mp3 -> the app shows it while the song plays
+          VIDEOS="$RUNNER_TEMP/videos.tsv"
+          find tracks -maxdepth 1 -type f -name '*.mp4' -printf '%f\t%s\n' > "$VIDEOS"
+          # tracks.json -> [{ "file": "...", "size": 123, "added": <unix seconds>, "video": "....mp4", "vsize": 456 }]
           find tracks -maxdepth 1 -type f -iname '*.mp3' -printf '%f\t%s\t%T@\n' | sort -f \
-            | jq -R -s --rawfile added "$ADDED" '
+            | jq -R -s --rawfile added "$ADDED" --rawfile videos "$VIDEOS" '
                 ($added | split("\n") | map(select(length > 0) | split("\t") | {key: .[0], value: (.[1] | tonumber)}) | from_entries) as $a
-                | split("\n") | map(select(length > 0) | split("\t")
-                | {file: .[0], size: (.[1] | tonumber), added: ($a[.[0]] // (.[2] | tonumber | floor))})' \
+                | ($videos | split("\n") | map(select(length > 0) | split("\t")
+                    | {key: (.[0] | sub("\\.mp4$"; "")), value: {video: .[0], vsize: (.[1] | tonumber)}}) | from_entries) as $v
+                | split("\n") | map(select(length > 0) | split("\t") | . as $r
+                | {file: $r[0], size: ($r[1] | tonumber), added: ($a[$r[0]] // ($r[2] | tonumber | floor))}
+                  + ($v[$r[0] | sub("\\.[Mm][Pp]3$"; "")] // {}))' \
             > _site/tracks.json
+          echo "Found $(jq '[.[] | select(.video)] | length' _site/tracks.json) videos"
           # playlist.m3u with full URLs so VLC on phones/TVs can stream everything
           {
             echo '#EXTM3U'

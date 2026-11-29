@@ -15,7 +15,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.includes('/tracks/') || /\.(mp3|m3u)$/i.test(url.pathname)) return; // stream audio directly
+  if (url.pathname.includes('/tracks/') || /\.(mp3|mp4|m3u)$/i.test(url.pathname)) return; // stream audio/video directly
   // Network first, always revalidated (so app changes and new songs show up right away),
   // cache as fallback when offline.
   e.respondWith(

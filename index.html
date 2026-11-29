@@ -51,6 +51,11 @@
     </section>
   </main>
 
+  <!-- One player for everything: shows the picture for songs that have a video, stays hidden for MP3s -->
+  <div id="stage" class="stage" hidden>
+    <video id="audio" preload="none" playsinline></video>
+  </div>
+
   <footer class="player" id="player" hidden>
     <div class="now">
       <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -65,9 +70,9 @@
       <button id="prevBtn" class="btn small" aria-label="Previous">⏮</button>
       <button id="playPauseBtn" class="btn small primary" aria-label="Pause">⏸</button>
       <button id="nextBtn" class="btn small" aria-label="Next">⏭</button>
+      <button id="videoBtn" class="btn small" aria-pressed="true" hidden>🎬 Hide video</button>
       <button id="stopBtn" class="btn small stop" aria-label="Stop and close the player">■ Stop</button>
     </div>
-    <audio id="audio" preload="none"></audio>
   </footer>
 
   <dialog id="catDialog">
