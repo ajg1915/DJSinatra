@@ -23,6 +23,7 @@
       </div>
     </div>
     <div class="top-actions">
+      <button id="alexaBtn" class="btn ghost" aria-haspopup="dialog" title="Play your songs on an Amazon Echo">🔊 Alexa</button>
       <button id="installBtn" class="btn ghost" hidden>⬇ Install app</button>
     </div>
   </header>
@@ -96,6 +97,28 @@
         <input id="tagNew" class="field" type="text" maxlength="40" placeholder="New category…" aria-label="New category name">
         <button type="button" id="tagAdd" class="btn">+ Add</button>
       </div>
+      <div class="dialog-btns"><button class="btn primary" value="close">Done</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="alexaDialog">
+    <form method="dialog">
+      <h2>🔊 Play on Alexa</h2>
+      <h3>From this phone (Bluetooth)</h3>
+      <ol class="steps">
+        <li>Say <b>“Alexa, pair”</b> — the Echo starts pairing.</li>
+        <li>On this phone open <b>Settings → Bluetooth</b> and tap your Echo (e.g. “Echo Dot-XXX”).</li>
+        <li>Come back here and pick any song — it plays through the Echo.</li>
+      </ol>
+      <p class="hint">Next time just say <b>“Alexa, connect to my phone”</b>. When you're done: <b>“Alexa, disconnect.”</b>
+        Pause, skip and Stop work from this app; ask Alexa to change the volume.</p>
+      <h3>By voice (DJSinatra Alexa skill)</h3>
+      <ul class="steps">
+        <li><b>“Alexa, ask DJ Sinatra to play My Way”</b></li>
+        <li><b>“Alexa, ask DJ Sinatra to shuffle”</b> or <b>“…to play everything”</b></li>
+        <li><b>“Alexa, next”</b> · <b>“Alexa, pause”</b> · <b>“Alexa, resume”</b></li>
+      </ul>
+      <p class="hint">Plays straight from your library on the Echo — no phone needed. New songs show up automatically.</p>
       <div class="dialog-btns"><button class="btn primary" value="close">Done</button></div>
     </form>
   </dialog>

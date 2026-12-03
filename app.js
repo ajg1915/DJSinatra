@@ -401,6 +401,7 @@ function saveBlob(u, name) {
 }
 els.search.addEventListener('input', render);
 $('#playAllBtn').onclick = playAll;
+$('#alexaBtn').onclick = () => $('#alexaDialog').showModal();
 
 /* ---------- loading the published library ---------- */
 function githubRepo() {
