@@ -19,7 +19,7 @@
       <img src="icons/icon.svg" alt="" width="44" height="44">
       <div>
         <h1>DJSinatra</h1>
-        <p class="tag">Instrumentals · MP3 only</p>
+        <p class="tag">Instrumentals &amp; videos</p>
       </div>
     </div>
     <div class="top-actions">
@@ -34,21 +34,21 @@
       <div class="toolbar-btns">
         <button id="playAllBtn" class="btn primary" title="Play every song in the list, newest first">▶ Play all</button>
         <button id="refreshBtn" class="btn" title="Check for newly uploaded songs">⟳ Refresh</button>
-        <label class="btn" for="fileInput" tabindex="0" id="uploadLabel">⤒ Upload MP3s</label>
-        <input id="fileInput" type="file" accept=".mp3,audio/mpeg" multiple hidden>
-        <a id="publishLink" class="btn ghost" target="_blank" rel="noopener" hidden>☁ Publish to GitHub</a>
+        <label class="btn" for="fileInput" tabindex="0" id="uploadLabel">⤒ Upload songs &amp; videos</label>
+        <input id="fileInput" type="file" accept=".mp3,audio/mpeg,video/*,.mp4,.m4v,.mov,.webm" multiple hidden>
+        <a id="publishLink" class="btn ghost" href="#" hidden title="Set up uploading from this device to every device">☁ GitHub upload</a>
       </div>
     </section>
 
     <nav id="cats" class="cats" aria-label="Categories"></nav>
 
-    <div id="dropZone" class="drop" hidden>Drop MP3 files to add them</div>
+    <div id="dropZone" class="drop" hidden>Drop MP3s or videos to add them</div>
     <p id="status" class="status" role="status"></p>
 
     <section>
       <h2 id="libTitle">Library</h2>
       <ul id="list" class="list"></ul>
-      <p id="empty" class="empty" hidden>No instrumentals yet. Upload some MP3s to get started.</p>
+      <p id="empty" class="empty" hidden>No instrumentals yet. Upload some MP3s or videos to get started.</p>
     </section>
   </main>
 
@@ -120,6 +120,29 @@
       </ul>
       <p class="hint">Plays straight from your library on the Echo — no phone needed. New songs show up automatically.</p>
       <div class="dialog-btns"><button class="btn primary" value="close">Done</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="ghDialog">
+    <form method="dialog">
+      <h2>☁ Upload to every device</h2>
+      <p class="hint">Songs and videos you upload from here go straight into your <b id="ghRepoName">DJSinatra</b> GitHub folder,
+        so your TV, PC and phones all get them in about a minute. Videos up to 95 MB.</p>
+      <h3>One-time setup on this phone</h3>
+      <ol class="steps">
+        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener"><b>Make a GitHub key</b></a> (sign in if asked).</li>
+        <li>Name it <b>DJSinatra</b>. Under <b>Repository access</b> pick <b>Only select repositories</b> → <b>DJSinatra</b>.</li>
+        <li>Under <b>Permissions → Repository permissions</b> set <b>Contents</b> to <b>Read and write</b>.</li>
+        <li>Tap <b>Generate token</b>, copy it and paste it below.</li>
+      </ol>
+      <input id="ghKey" class="field" type="password" autocomplete="off" placeholder="Paste your GitHub key (github_pat_…)" aria-label="GitHub key">
+      <p id="ghKeyState" class="hint"></p>
+      <p class="hint">The key is saved only on this device. Or upload on <a id="ghWeb" target="_blank" rel="noopener">GitHub's website</a> (25 MB max).</p>
+      <div class="dialog-btns">
+        <button type="button" id="ghForget" class="btn ghost" hidden>Remove key</button>
+        <button class="btn ghost" value="cancel" formnovalidate>Close</button>
+        <button type="button" id="ghSave" class="btn primary">Save key</button>
+      </div>
     </form>
   </dialog>
 

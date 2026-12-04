@@ -28,6 +28,10 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
 
+function isVideoName(name) { return /\.(mp4|m4v|webm|mov|mkv)$/i.test(name); }
+function isVideoFile(f) { return /^video\//.test(f.type || '') || isVideoName(f.name); }
+function baseName(name) { return name.replace(/\.[^.]+$/, ''); }
+
 /* ---------- categories (saved on this device) ----------
  * { names: ["Christmas", ...], songs: { "<file name, lower-case>": ["Christmas", ...] } } */
 const cats = (() => {
@@ -82,7 +86,7 @@ function setActiveCat(name, doRender = true) {
 /* ---------- helpers ---------- */
 function prettify(file) {
   return file
-    .replace(/\.mp3$/i, '')
+    .replace(/\.(mp3|mp4|m4v|webm|mov)$/i, '')
     .replace(/^poppop\.ai\s*-\s*/i, '')
     .replace(/^\d+_/, '')
     .replace(/_/g, ' ')
@@ -237,8 +241,8 @@ function render() {
       dividerDone = true;
       const d = document.createElement('li');
       d.className = 'divider';
-      d.innerHTML = '<b>📱 Only on this device</b><span>Uploaded with “Upload MP3s” in this browser — your TV and other devices can’t see these. ' +
-        (els.publish.href ? 'Use ☁ Publish to GitHub (or add them to your songs folder on the PC) to share them everywhere.' : '') + '</span>';
+      d.innerHTML = '<b>📱 Only on this device</b><span>Uploaded in this browser without a GitHub key — your TV and other devices can’t see these. ' +
+        'Set up ☁ GitHub upload and upload them again (or add them to your songs folder on the PC) to share them everywhere.' + '</span>';
       frag.appendChild(d);
     }
     const li = els.tpl.content.firstElementChild.cloneNode(true);
@@ -247,7 +251,7 @@ function render() {
     $('.title', li).textContent = t.title;
     $('.title', li).title = t.file;
     const tc = catsOf(t);
-    $('.meta', li).textContent = [t.local ? '📱 Only on this device' : 'MP3', fmtSize(t.size), fmtDate(t.added),
+    $('.meta', li).textContent = [t.local ? '📱 Only on this device' : (isVideoName(t.file) ? 'MP4' : 'MP3'),fmtSize(t.size), fmtDate(t.added),
       tc.length ? '🏷 ' + tc.join(', ') : ''].filter(Boolean).join(' · ');
     if (t.videoUrl) {
       const v = document.createElement('span');
@@ -423,12 +427,17 @@ async function loadPublished() {
     if (repo) {
       try {
         const r = await fetch(`https://api.github.com/repos/${repo}/contents/tracks`);
-        if (r.ok) items = (await r.json()).map(f => ({ file: f.name, size: f.size }));
+        if (r.ok) {
+          const files = (await r.json()).map(f => ({ file: f.name, size: f.size }));
+          const songs = new Set(files.filter(f => /\.mp3$/i.test(f.file)).map(f => baseName(f.file).toLowerCase()));
+          items = files.filter(f => !isVideoName(f.file) || !songs.has(baseName(f.file).toLowerCase()))
+                       .map(f => isVideoName(f.file) ? { ...f, video: f.file } : f);
+        }
       } catch {}
     }
   }
   return items
-    .filter(x => /\.mp3$/i.test(x.file))
+    .filter(x => /\.mp3$/i.test(x.file) || (isVideoName(x.file) && x.video))   // MP3s + videos that have no MP3 yet
     .map(x => ({ id: 'p:' + x.file + (x.video ? ':v' : ''), file: x.file, title: prettify(x.file), size: x.size, url: absUrl(x.file),
                  videoUrl: x.video ? absUrl(x.video) : '',   // songs with a video play the video (it has the same sound)
                  added: x.added ? x.added * 1000 : 0, local: false }));   // tracks.json "added" is in seconds
@@ -464,6 +473,16 @@ async function isMp3(file) {
   return id3 || frame;
 }
 async function addFiles(files) {
+  files = [...files];
+  if (!files.length) return;
+  if (ghKey()) return publishFiles(files);   // GitHub key set on this device: send to every device
+  const vids = files.filter(isVideoFile);
+  files = files.filter(f => !isVideoFile(f));
+  if (vids.length) {
+    say(`Videos go to every device through GitHub — set up your GitHub key first, then upload ${vids.length > 1 ? 'them' : 'it'} again.`, 12000);
+    openGhDialog();
+    if (!files.length) return;
+  }
   let added = 0, rejected = [];
   for (const f of files) {
     if (!(await isMp3(f))) { rejected.push(f.name); continue; }
@@ -473,7 +492,7 @@ async function addFiles(files) {
   await refresh();
   let msg = added ? `Added ${added} MP3${added > 1 ? 's' : ''} to this device.` : '';
   if (rejected.length) msg += ` Skipped ${rejected.length} non-MP3 file${rejected.length > 1 ? 's' : ''} (MP3 only).`;
-  if (added && els.publish.href) msg += ' Use “Publish to GitHub” to share them with every device.';
+  if (added) msg += ' Set up ☁ GitHub upload to send them to every device.';
   say(msg.trim(), 10000);
 }
 async function removeLocal(t) {
@@ -494,11 +513,125 @@ addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; els
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; els.drop.hidden = true; addFiles([...e.dataTransfer.files]); });
 
-const repo = githubRepo();
-if (repo) {
-  els.publish.href = `https://github.com/${repo}/upload/main/tracks`;
-  els.publish.hidden = false;
+/* ---------- send uploads straight to GitHub (every device gets them) ----------
+ * Uses a GitHub key saved on this device. Goes through GitHub's API, so files up to 95 MB work
+ * (the GitHub website's upload page stops at 25 MB). The site rebuilds itself in about a minute;
+ * the PC sync later makes an MP3 from each video and pairs them up. */
+const uploadRepo = () => githubRepo() || 'ajg1915/DJSinatra';
+const GH_MAX = 95 * 1024 * 1024;   // GitHub refuses files over 100 MB
+const ghKey = () => store.get('djs.ghKey', '');
+async function gh(path, opts = {}) {
+  const r = await fetch(`https://api.github.com/repos/${uploadRepo()}${path}`, {
+    ...opts,
+    headers: { Authorization: 'Bearer ' + ghKey(), Accept: 'application/vnd.github+json',
+               ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.message || 'GitHub error ' + r.status); e.status = r.status; throw e; }
+  return j;
 }
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result.slice(fr.result.indexOf(',') + 1));
+    fr.onerror = () => rej(fr.error || new Error("Couldn't read the file"));
+    fr.readAsDataURL(file);
+  });
+}
+function postBlob(b64, onProgress) {   // XMLHttpRequest so the upload can show a percentage
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `https://api.github.com/repos/${uploadRepo()}/git/blobs`);
+    x.setRequestHeader('Authorization', 'Bearer ' + ghKey());
+    x.setRequestHeader('Accept', 'application/vnd.github+json');
+    x.setRequestHeader('Content-Type', 'application/json');
+    x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.onload = () => {
+      let j = {}; try { j = JSON.parse(x.responseText); } catch {}
+      if (x.status >= 200 && x.status < 300 && j.sha) return res(j.sha);
+      const e = new Error(j.message || 'GitHub error ' + x.status); e.status = x.status; rej(e);
+    };
+    x.onerror = () => rej(new Error('No internet connection'));
+    x.send(JSON.stringify({ content: b64, encoding: 'base64' }));
+  });
+}
+async function commitFile(path, sha, message) {
+  for (let attempt = 0; ; attempt++) {
+    const ref = await gh('/git/ref/heads/main');
+    const head = await gh('/git/commits/' + ref.object.sha);
+    const tree = await gh('/git/trees', { method: 'POST', body: JSON.stringify({
+      base_tree: head.tree.sha, tree: [{ path, mode: '100644', type: 'blob', sha }] }) });
+    const c = await gh('/git/commits', { method: 'POST', body: JSON.stringify({ message, tree: tree.sha, parents: [ref.object.sha] }) });
+    try { return await gh('/git/refs/heads/main', { method: 'PATCH', body: JSON.stringify({ sha: c.sha }) }); }
+    catch (e) { if (e.status !== 422 || attempt >= 2) throw e; }   // something else was saved meanwhile: redo on top of it
+  }
+}
+let publishing = false;
+async function publishFiles(files) {
+  if (publishing) return say('Still uploading — wait for it to finish.', 6000);
+  publishing = true;
+  const done = [], bad = [];
+  let keyProblem = false;
+  try {
+    for (const [i, f] of files.entries()) {
+      const of = files.length > 1 ? ` (${i + 1} of ${files.length})` : '';
+      const name = f.name.replace(/[\\/]/g, '_');
+      if (!isVideoFile(f) && !(await isMp3(f))) { bad.push(`${name} (not an MP3 or a video)`); continue; }
+      if (f.size > GH_MAX) { bad.push(`${name} (${Math.round(f.size / 1048576)} MB — GitHub's limit is 95 MB)`); continue; }
+      try {
+        say(`Reading ${name}${of}…`, 0);
+        const sha = await postBlob(await toBase64(f), p => say(`Uploading ${name}${of}… ${Math.round(p * 100)}%`, 0));
+        say(`Saving ${name}${of}…`, 0);
+        await commitFile('tracks/' + name, sha, `Upload from ${/Mobi|Android/i.test(navigator.userAgent) ? 'phone' : 'app'}: ${name}`);
+        done.push(name);
+      } catch (e) {
+        if ([401, 403, 404].includes(e.status)) { keyProblem = true; bad.push(name); break; }
+        bad.push(`${name} (${e.message})`);
+      }
+    }
+  } finally { publishing = false; }
+  let msg = done.length ? `✓ Uploaded ${done.length} file${done.length > 1 ? 's' : ''} to GitHub — ${done.length > 1 ? 'they show' : 'it shows'} on every device in about a minute.` : '';
+  if (done.some(n => /\.(mov|mkv)$/i.test(n))) msg += ' MOV/MKV videos appear after your PC syncs.';
+  if (keyProblem) msg += ' Your GitHub key was turned down — tap ☁ GitHub upload and paste a new one.';
+  else if (bad.length) msg += ` Not uploaded: ${bad.join('; ')}.`;
+  say(msg.trim(), 20000);
+  if (done.length) { setTimeout(() => refresh(true), 75000); setTimeout(() => refresh(true), 150000); }
+}
+
+/* GitHub key setup */
+const ghDialog = $('#ghDialog');
+function openGhDialog() {
+  $('#ghKey').value = '';
+  $('#ghKeyState').textContent = ghKey() ? '✓ A key is saved on this device. Paste a new one to replace it.' : 'No key saved on this device yet.';
+  $('#ghForget').hidden = !ghKey();
+  $('#ghRepoName').textContent = uploadRepo().split('/')[1];
+  $('#ghWeb').href = `https://github.com/${uploadRepo()}/upload/main/tracks`;
+  ghDialog.showModal();
+}
+async function saveGhKey() {
+  const k = $('#ghKey').value.trim();
+  if (!k) return;
+  const old = ghKey();
+  store.set('djs.ghKey', k);
+  try {
+    const r = await gh('');
+    if (!r.permissions || !r.permissions.push) throw Object.assign(new Error('read-only'), { status: 403 });
+    ghDialog.close();
+    say('✓ GitHub key saved. Now tap ⤒ Upload and pick your songs or videos.', 10000);
+  } catch (e) {
+    store.set('djs.ghKey', old);
+    $('#ghKeyState').textContent = e.status === 401 ? '✗ GitHub didn\'t accept that key — copy it again.'
+      : e.status ? `✗ That key can't save to ${uploadRepo().split('/')[1]} — give it Contents: Read and write.` : '✗ No internet connection.';
+  }
+}
+$('#ghSave').onclick = saveGhKey;
+$('#ghKey').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveGhKey(); } });
+$('#ghForget').onclick = () => { store.set('djs.ghKey', ''); ghDialog.close(); say('GitHub key removed from this device.'); };
+
+const repo = githubRepo();
+els.publish.href = `https://github.com/${uploadRepo()}/upload/main/tracks`;
+els.publish.hidden = false;
+els.publish.addEventListener('click', e => { e.preventDefault(); openGhDialog(); });
 
 async function refresh(onlyIfChanged = false) {
   const [pub, allLoc] = await Promise.all([loadPublished(), loadLocal()]);
