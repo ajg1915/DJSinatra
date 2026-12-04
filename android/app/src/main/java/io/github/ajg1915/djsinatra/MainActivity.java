@@ -71,10 +71,12 @@ public class MainActivity extends Activity {
                 fileCallback = callback;
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("audio/mpeg");
+                // MP3 songs and videos (videos upload to GitHub so every device gets them)
+                pick.setType("*/*");
+                pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "audio/mpeg", "audio/mp3", "video/*" });
                 pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 try {
-                    startActivityForResult(Intent.createChooser(pick, "Choose MP3s"), PICK_FILES);
+                    startActivityForResult(Intent.createChooser(pick, "Choose songs or videos"), PICK_FILES);
                     return true;
                 } catch (ActivityNotFoundException e) {
                     fileCallback = null;
